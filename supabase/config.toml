@@ -1,0 +1,15 @@
+project_id = "pebytes-platform"
+
+[functions.create-subscription-checkout]
+verify_jwt = true
+
+[functions.mercadopago-webhook]
+# Mercado Pago não envia JWT do Supabase. O handler valida HMAC-SHA256 e consulta
+# o recurso real na API do Mercado Pago antes de alterar o status da conta.
+verify_jwt = false
+
+[functions.admin-overview]
+verify_jwt = true
+
+[functions.admin-set-organization-status]
+verify_jwt = true

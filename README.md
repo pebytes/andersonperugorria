@@ -1,69 +1,65 @@
-# Anderson Perugorria — Site de Sistemas Web
+# PeBytes — plataforma em construção
 
-Site portfolio/comercial para vender sistemas prontos e sous-measure, com
-foco em conversão (consulta de preço via WhatsApp) e prova social (clientes em
-produção).
+Projeto isolado criado para desenvolver o novo SaaS PeBytes sem alterar os quatro repositórios de origem. A base Supabase escolhida pelo proprietário é um projeto novo e vazio na conta atual; **ele ainda não foi criado, conectado nem migrado**.
 
-**Stack:** React 19 · TypeScript · Tailwind CSS 4 · Supabase · Vite · Vercel
+## O que existe nesta etapa
 
-## Estrutura
+- Site público responsivo com os quatro setores e preço proposto de R$ 49,90/mês.
+- Formulários de login/cadastro e início do cadastro de uma empresa; a autenticação real depende de configurar Supabase.
+- Hub de escolha de setor e prévia visual dos menus planejados.
+- Tela de superadmin separada, protegida por verificação de papel no backend.
+- Migration inicial de perfis, empresas, membros, assinatura, pagamentos, eventos de webhook e auditoria, com RLS e helpers de autorização.
+- Edge Functions de checkout recorrente do Mercado Pago, webhook HMAC/idempotente e administração de contas.
+- Tolerância aprovada de **7 dias** após uma falha confirmada em renovação. A primeira cobrança pendente/recusada não concede acesso. A autorização é verificada também no banco por `can_access_organization`.
 
-- `src/data/site.ts` — **todo o conteúdo do site**: sistemas, clientes,
-  processo, stack, contato. Edite aqui.
-- `src/components/` — seções do site (Hero, Painel, Sistemas, Clientes,
-  Trabalho, Sobre, Contato, Footer).
-- `src/lib/supabase.ts` — cliente Supabase.
-- `supabase/migration.sql` — cria a tabela `contatos`.
+Os módulos de PDV, ordens, estoque, CRM, fotografia e demais rotinas ainda **não foram portados**. As telas desses módulos são marcadas como escopo em construção e não gravam dados reais.
 
-## Como rodar localmente
+## Desenvolvimento local
+
+Requisitos sugeridos: Node.js 20.19+ e npm.
 
 ```bash
 npm install
 npm run dev
 ```
 
-## Como colocar no Vercel
-
-1. Faça upload do repositório para o GitHub (repo `pebytes/andersonperugorria`
-   ou um novo).
-2. Em [vercel.com/new](https://vercel.com/new), importe o repo. O Vercel
-   detecta o Vite automaticamente — clique em **Deploy**.
-3. Depois do deploy, o site vai em `https://seu-projeto.vercel.app`.
-
-## Configurar o formulário de contato (Supabase)
-
-1. Crie um projeto em [supabase.com](https://supabase.com).
-2. Copie a **URL** e a **anon key** (Settings → API).
-3. No Vercel, em **Project → Settings → Environment Variables**, adicione:
-   ```
-   VITE_SUPABASE_URL=...
-   VITE_SUPABASE_ANON_KEY=...
-   ```
-4. No SQL Editor do Supabase, execute o conteúdo de
-   `supabase/migration.sql` (cria a tabela `contatos`).
-5. Redeploye. Pronto — as mensagens do formulário são salvas no Supabase.
-
-> Sem o Supabase configurado, o formulário abre o WhatsApp com a mensagem
-> preenchida. O site funciona em qualquer caso.
-
-## Como ativar as demonstrações dos sistemas
-
-Cada sistema em `src/data/site.ts` tem um campo `demoUrl`. Quando você
-disponibilizar o clone/demo pública de cada repo (ex.: via Vercel ou GitHub
-Pages), basta colar o link no `demoUrl` daquele sistema — o botão
-**"Abrir demonstração"** aparece automaticamente no site.
-
-## Personalização rápida
-
-- **Avatar:** troque o bloco com o monograma em `src/components/Sobre.tsx`
-  pela sua foto (coloque-a em `src/assets/` e importe).
-- **WhatsApp:** edite `whatsapp`, `telefone` e `whatsappMsg` em
-  `SITE`, no `src/data/site.ts`.
-- **Clientes/sistemas:** adicione ou edite em `SISTEMAS` e `CLIENTES`.
-
-## Build
+Validação local atual:
 
 ```bash
-npm run build   # gera o dist/ para deploy
-npm run preview # pré-visualiza o build local
+npm run typecheck
+npm run build
+npm audit
 ```
+
+Nesta etapa, as quatro Edge Functions passaram por `deno check`. A migration também foi executada em um PostgreSQL WASM isolado com stubs mínimos de `auth`; testes pontuais cobriram isolamento entre duas empresas, privilégios por coluna, negação de acesso sem pagamento, tolerância de 7 dias, reserva/idempotência do checkout e auditoria de superadmin. Isso valida a lógica local, mas **não substitui** execução no Supabase real nem teste de integração do Mercado Pago.
+
+A aplicação não exige `.env.local` para abrir a prévia. Sem Supabase configurado, os formulários explicam que não armazenam dados. Para configurar o frontend, copie `.env.example` para `.env.local` e preencha somente:
+
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_ANON_KEY`
+
+Nunca coloque `SUPABASE_SERVICE_ROLE_KEY`, `MP_ACCESS_TOKEN` ou `MP_WEBHOOK_SECRET` em variáveis `VITE_`, no frontend ou no repositório.
+
+## Supabase e Mercado Pago — não configurados
+
+A migration `supabase/migrations/202612070001_pebytes_core.sql` é destinada apenas ao novo projeto PeBytes. Ela não deve ser aplicada nos bancos antigos. Antes de qualquer aplicação remota, revisar a migration e testar RLS com pelo menos duas contas/empresas isoladas.
+
+Os secrets das Edge Functions devem ser configurados somente no ambiente seguro do Supabase. O checkout usa assinatura sem plano associado com pagamento pendente e cria uma pré-aprovação mensal no servidor por R$ 49,90. O Access Token e o segredo HMAC nunca são entregues ao navegador.
+
+A função de webhook tem `verify_jwt = false` porque o Mercado Pago não envia JWT do Supabase; ela exige `x-signature` HMAC-SHA256, timestamp recente e ID do recurso, consulta a API autenticada e só libera após o status final do pagamento. O handler contempla `subscription_preapproval`, `subscription_authorized_payment` e `payment`. A documentação oficial recomenda, para assinaturas sem plano, `subscription_preapproval` e/ou `subscription_authorized_payment`, além do tópico `payments`; consulte [Webhooks de Assinaturas](https://www.mercadopago.com.br/developers/pt/docs/subscriptions/additional-content/your-integrations/notifications/webhooks) e [informações adicionais](https://www.mercadopago.com.br/developers/pt/docs/subscriptions/additional-content/your-integrations/notifications/additional-info). A configuração exata de `notification_url`, assinatura HMAC em eventos de assinatura e timestamp em retentativas ainda precisa ser comprovada em sandbox antes de conectar o projeto. O link curto `https://mpago.la/2kPb1iE` não está configurado nem validado como assinatura recorrente individual.
+
+O primeiro superadministrador deve ser provisionado manualmente pelo proprietário no SQL Editor seguro do projeto, após criar e confirmar a conta de autenticação. Não existe cadastro público de superadmins.
+
+## Pendências antes de dados reais ou produção
+
+1. Criar e conectar o projeto Supabase novo, com autorização separada; aplicar migration após revisão.
+2. Configurar URLs de redirect/CORS e secrets no ambiente remoto sem compartilhá-los no frontend.
+3. Provisionar o primeiro superadmin por procedimento seguro.
+4. Validar a criação de assinatura, status pendente/aprovado, assinatura HMAC, repetição de eventos e falha de pagamento em sandbox do Mercado Pago.
+5. Testar as policies com empresas A/B e perfis owner/admin/operator; confirmar que todos os módulos futuros usam `can_access_organization(organization_id)` além do isolamento por tenant.
+6. Portar gradualmente as funcionalidades reais dos sistemas antigos, corrigindo políticas antigas em vez de copiá-las. Nenhum dado de negócio será importado sem autorização.
+7. Definir e testar a política para estornos/chargebacks e falhas não finais; a tolerância de 7 dias implementada é somente para renovação recusada/cancelada confirmada.
+8. Revisar termos e política de privacidade com o tratamento real de dados antes de abrir cadastro público.
+9. Revisar backups, retenção, exclusão, auditoria, monitoramento e estratégia de recuperação antes de produção.
+
+Não há deploy, projeto remoto, conexão a uma conta de pagamento ou dados de negócio nesta etapa.
